@@ -14,20 +14,15 @@ Use this playbook on exam day to deliver a crisp presentation, run a foolproof z
 
 ---
 
-## 2. 10-Slide Presentation Flow (Mapped to Compiled Figures)
+## 2. 5-Slide Minimal Presentation Flow
 
-| Slide | Title | Key Talking Points | Visual to Embed |
+| Slide | Title | Key Talking Points | Visual |
 |---|---|---|---|
-| **1** | Title & Team | AnchorDecay: Progressive KV-Cache Demotion for Reasoning Models; MITAOE Pune; Team & Guide. | Architecture badge |
-| **2** | The KV-Cache Problem | Autoregressive decoding stores $K,V$ per token: $2 L T H_{\text{kv}} d_h b = 28.0\text{ KiB/pos}$. CoT traces hit 1,366–2,500+ tokens. | Memory formula |
-| **3** | The Eviction Trade-Off | Token-level pruning fragments math; whole-step deletion loses early computed values. | Whiteboard analogy |
-| **4** | AnchorDecay 4-State Design | `PINNED` → `BUFFER` → `TIER 1 (Full Steps)` → `TIER 2 (Top-k Anchors)` + $U_s$ utility & $A_i$ Value-norm equations. | 4-state diagram (Tab 1 of dashboard) |
-| **5** | Engineering & Gate 1/3 Tests | Custom `kvevict` 12-module package; DynamicCache + SDPA + `QCapture`; RoPE logical-position tracking; compaction diff `6.12e-5`; strict budget caps. | Gate 1/3 PASS table |
-| **6** | Run 1 → Run 2 Pivot | Original Phase 4 full matrix needed weeks of A100 compute; stopped ~40% after finishing GSM8K `B=160` (all 8 methods) & `B=336` partial; train-only AutoTune switched `lowA` → `oldest`, slashing non-termination `53.3% → 23.2%` and loops `8.8% → 2.0%`. | `outputs/figures/fig3_failure_modes_and_autotune.png` |
-| **7** | GSM8K Headline Results | All 8 methods at `B=160`: `PromptRandom Native 70.0%`, `StepDelete 63.0%`, `AnchorDecay 60.2%`, `R-KV Pinned 38.2%`, `R-KV 8.5%`. Honest paired CI (`-9.83 pp` vs PromptRandom). | `outputs/figures/fig1_gsm8k_all_methods.png` |
-| **8** | Stated-Once Discovery (H2/H3) | Splitting `derived` ($n=60$) vs `stated` ($n=60$): AnchorDecay wins `derived` (**53.3%**, **+13.33 pp sig. over StepDelete**, **+11.7 pp over PromptRandom at long delay**), loses `stated` because prompt is already pinned. | `outputs/figures/fig2_stated_once_regime_split.png` |
-| **9** | Root-Cause Diagnostics | Value-norm probe (`93.5%` words, `3.7%` digits) explains partial Phase 5 H1 result (`Attention 69.9% > Value-norm 64.8%`); Fixed-Trace Replay confirms AnchorDecay beats StepDelete & R-KV Pinned; Python flush overhead (`0.72s` vs `0.02s`). | `outputs/figures/fig4_vnorm_probe_and_h1_ablation.png` & `fig5` / `fig6` |
-| **10** | Limitations & Future Work | 1.5B model only; heuristic segmenter unvalidated; unequal eviction seeds; next step: Attention/digit-aware anchors + `oldest` eviction + CUDA flush kernel. | Summary checklist |
+| **1** | Title & Team | AnchorDecay: Progressive KV-Cache Eviction for Reasoning Models; MITAOE Pune; Team & Guide. | Title card |
+| **2** | Problem & Proposed Solution | Linear KV growth (`28 KiB/token`); token pruning breaks math, step deletion loses derived values; 4-state policy (`PINNED`, `BUFFER`, `TIER 1`, `TIER 2` top-3 anchors). | 2-column comparison |
+| **3** | System Architecture & Working Demo | `DeepSeek-R1-1.5B → Segmenter → U_s + A_i → RoPE-Safe Compaction`; live browser walkthrough + zero-GPU CLI (`17,469` runs verified). | Visualizer + CLI screenshots |
+| **4** | Results & Evaluation | Stated-Once Derived: **AnchorDecay #1 (`53.3%`, `+13.3 pp` sig. over StepDelete)**; GSM8K (`B=160`): `60.2%`, loops cut `4.4×`, non-term `53% → 23%`. | `outputs/figures/fig2_stated_once_regime_split.png` |
+| **5** | Outcomes, Challenges & Future Scope | RoPE-safe engine & delayed-recall win; Value-norm word bias (`93.5%` words) & `0.72s` Python flush; next: Attention anchors + Triton kernel. | 3 summary cards |
 
 ---
 
@@ -62,9 +57,9 @@ Run these exact steps on your laptop in front of the examiner:
 
 | Member | Presents (slides) | Live demo part | Viva focus |
 |---|---|---|---|
-| Member 1 | 1–4: Problem, objectives, trade-off, AnchorDecay method | Visualizer | KV cache, GQA, 4 states, U_s and A_i equations (Q1–5) |
-| Member 2 | 5–8: System design, verification, working demo, Run 1 → Run 2 | Terminal `exam_demo.py` | RoPE, QCapture, check-before-append, AutoTune pivot (Q6–11) |
-| Member 3 | 9–12: Results, Stated-Once, diagnostics, outcomes & future scope | Dashboard | Results, bootstrap CIs, limitations, future work (Q12–20) |
+| Member 1 | Slides 1–2: Problem & 4-state AnchorDecay policy | Visualizer (`anchordecay_visualizer.html`) | KV cache, GQA, 4 states, U_s and A_i equations (Q1–5) |
+| Member 2 | Slide 3: System design & working demo | Terminal `exam_demo.py --all` | RoPE, QCapture, check-before-append, AutoTune pivot (Q6–11) |
+| Member 3 | Slides 4–5: Results, outcomes & future scope | Results companion (`exam_dashboard.html`) | Results, bootstrap CIs, limitations, future work (Q12–20) |
 
 ---
 

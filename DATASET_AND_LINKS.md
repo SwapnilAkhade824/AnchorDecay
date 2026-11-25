@@ -5,7 +5,7 @@
 | Item | Link |
 |---|---|
 | Public GitHub repository | `<GITHUB_REPO_URL>` |
-| Google Slides presentation | https://docs.google.com/presentation/d/1rrWLcyuQ0Hx42okOlmeL982DYKz5f33jyT8ZDzdtD_M/edit |
+| Google Slides presentation | https://docs.google.com/presentation/d/1uw7CUiwIcr9n1AVGeneH2oew15K6tKInkqtQFPcnW7o/edit |
 | Google Drive folder (`Group_XX_AnchorDecay`) | `<DRIVE_FOLDER_URL>` |
 | Deployment (GitHub Pages, optional) | `<PAGES_URL>/outputs/exam_dashboard.html` |
 

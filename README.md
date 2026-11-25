@@ -11,7 +11,7 @@
 | **Project Guide** | Mrs. Anita Shingade |
 | **Model** | `deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B` (28 layers, 12 Q heads, 2 KV heads, d = 128, BF16) |
 | **Evidence** | 44 frozen JSONL logs · **17,469 generations** · verified offline |
-| **Presentation (Google Slides)** | [AnchorDecay Presentation Deck](https://docs.google.com/presentation/d/1rrWLcyuQ0Hx42okOlmeL982DYKz5f33jyT8ZDzdtD_M/edit) |
+| **Presentation (Google Slides)** | [AnchorDecay 5-Slide Presentation Deck](https://docs.google.com/presentation/d/1uw7CUiwIcr9n1AVGeneH2oew15K6tKInkqtQFPcnW7o/edit) |
 | **Live demo pages** | `outputs/exam_dashboard.html` (results) · `outputs/anchordecay_visualizer.html` (token-by-token cache walkthrough) |
 
 ---

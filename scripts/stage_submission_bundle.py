@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SUB = ROOT / "submission"
 BUNDLE = SUB / "Group_XX_AnchorDecay"
 
-SLIDES_URL = "https://docs.google.com/presentation/d/1rrWLcyuQ0Hx42okOlmeL982DYKz5f33jyT8ZDzdtD_M/edit"
+SLIDES_URL = "https://docs.google.com/presentation/d/1uw7CUiwIcr9n1AVGeneH2oew15K6tKInkqtQFPcnW7o/edit"
 
 
 def copy_clean_py_dir(src: Path, dst: Path) -> None:
