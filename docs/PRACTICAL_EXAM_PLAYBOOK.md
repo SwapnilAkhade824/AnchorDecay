@@ -20,8 +20,8 @@ Use this playbook on exam day to deliver a crisp presentation, run a foolproof z
 |---|---|---|---|
 | **1** | Title & Team | AnchorDecay: Progressive KV-Cache Eviction for Reasoning Models; MITAOE Pune; Team & Guide. | Title card |
 | **2** | Problem & Proposed Solution | Linear KV growth (`28 KiB/token`); token pruning breaks math, step deletion loses derived values; 4-state policy (`PINNED`, `BUFFER`, `TIER 1`, `TIER 2` top-3 anchors). | 2-column comparison |
-| **3** | System Architecture & Working Demo | `DeepSeek-R1-1.5B → Segmenter → U_s + A_i → RoPE-Safe Compaction`; live browser walkthrough + zero-GPU CLI (`17,469` runs verified). | Visualizer + CLI screenshots |
-| **4** | Results & Evaluation | Stated-Once Derived: **AnchorDecay #1 (`53.3%`, `+13.3 pp` sig. over StepDelete)**; GSM8K (`B=160`): `60.2%`, loops cut `4.4×`, non-term `53% → 23%`. | `outputs/figures/fig2_stated_once_regime_split.png` |
+| **3** | Literature Review & Our Approach | **R-KV** (token-level pruning breaks math) vs **ChunkKV** (all-or-nothing chunk eviction erases earlier steps) vs **AnchorDecay** (keeps recent steps whole, shrinks old steps to top-3 anchors); then switch browser tab for live demo. | 3-card comparison |
+| **4** | Results & Evaluation | Plain-English summary: **#1 (`53.3%`)** on remembering earlier calculations (`+13.3%` over full step deletion); **60.2%** on GSM8K math with **4.4× fewer endless loops** (`8.8% → 2.0%`). | `outputs/figures/fig2_stated_once_regime_split.png` |
 | **5** | Outcomes, Challenges & Future Scope | RoPE-safe engine & delayed-recall win; Value-norm word bias (`93.5%` words) & `0.72s` Python flush; next: Attention anchors + Triton kernel. | 3 summary cards |
 
 ---

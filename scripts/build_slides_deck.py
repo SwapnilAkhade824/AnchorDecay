@@ -171,40 +171,47 @@ def build_batch() -> list[dict]:
         },
     ]
 
-    # ---------------- SLIDE 3: System Architecture & Live Demo ----------------
-    ops += slide_header("S3", 3, "System Architecture & Working Demo")
-    ops += [
-        {
-            "op": "add-textbox", "slide": "S3",
-            "text": "DeepSeek-R1-1.5B   →   Step Segmenter   →   Step Utility (U_s) + Value-Norm (A_i)   →   RoPE-Safe Compaction",
-            "x": 36, "y": 74, "width": 648, "height": 30,
-            "font_size": 11.5, "bold": True, "color": NAVY, "background_color": CARD,
-            "font_family": "Roboto", "alignment": "CENTER", "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox", "slide": "S3", "text": "Interactive KV Cache Walkthrough",
-            "x": 36, "y": 114, "width": 312, "height": 20,
-            "font_size": 11, "bold": True, "color": ACCENT, "font_family": "Roboto",
-        },
-        # Left image inserted at x=36, y=136, width=312, height=240
-        {
-            "op": "add-textbox", "slide": "S3", "text": "Zero-GPU CLI Verification (17,469 Runs)",
-            "x": 372, "y": 114, "width": 312, "height": 20,
-            "font_size": 11, "bold": True, "color": ACCENT, "font_family": "Roboto",
-        },
-        # Right image inserted at x=372, y=136, width=312, height=193
-        {
-            "op": "add-textbox", "slide": "S3",
-            "text": "All unit tests, RoPE numerical checks (6.1e-5), and 44 benchmark logs verified.",
-            "x": 372, "y": 336, "width": 312, "height": 40,
-            "font_size": 11, "color": INK, "background_color": CARD,
-            "font_family": "Roboto", "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "set-notes", "slide": "S3",
-            "text": "Show the 4-stage pipeline in our 12-module kvevict engine, then switch to anchordecay_visualizer.html and exam_demo.py for the live demo.",
-        },
+    # ---------------- SLIDE 3: Literature Review & Our Approach ----------------
+    ops += slide_header("S3", 3, "Literature Review & Our Approach")
+    cards_s3 = [
+        (
+            36, "#9B2C2C", "#FDF2F2",
+            "R-KV (2025)\nToken-Level Eviction",
+            "• Scores and drops single tokens using attention and redundancy.\n\n"
+            "• Gap: Breaks active equations mid-step, causing loops and low accuracy.",
+        ),
+        (
+            258, "#B45309", "#FEF6E7",
+            "ChunkKV (NeurIPS 2025)\nWhole-Chunk Eviction",
+            "• Groups tokens into chunks and keeps or drops entire chunks together.\n\n"
+            "• Gap: Dropping a full step erases intermediate numbers needed later.",
+        ),
+        (
+            480, GREEN, "#EBF5F0",
+            "AnchorDecay (Ours)\nProgressive Step Demotion",
+            "• Keeps recent steps whole, but shrinks old steps to top-3 anchor tokens.\n\n"
+            "• Benefit: Saves memory while keeping earlier results alive.",
+        ),
     ]
+    for x, hdr_c, bg_c, h_txt, b_txt in cards_s3:
+        ops += [
+            {
+                "op": "add-textbox", "slide": "S3", "text": h_txt,
+                "x": x, "y": 82, "width": 204, "height": 48,
+                "font_size": 13, "bold": True, "color": "#FFFFFF", "background_color": hdr_c,
+                "font_family": "Roboto", "alignment": "CENTER", "content_alignment": "MIDDLE",
+            },
+            {
+                "op": "add-textbox", "slide": "S3", "text": b_txt,
+                "x": x, "y": 130, "width": 204, "height": 238,
+                "font_size": 13, "color": INK, "background_color": bg_c,
+                "font_family": "Roboto", "line_spacing": 128,
+            },
+        ]
+    ops.append({
+        "op": "set-notes", "slide": "S3",
+        "text": "Compare R-KV (drops isolated tokens), ChunkKV (keeps/drops entire chunks), and AnchorDecay (progressively shrinks old reasoning steps to 3 anchor tokens). Then switch tabs for the live demo.",
+    })
 
     # ---------------- SLIDE 4: Key Results & Evaluation ----------------
     ops += slide_header("S4", 4, "Results & Evaluation")
@@ -212,16 +219,16 @@ def build_batch() -> list[dict]:
         {
             "op": "add-textbox", "slide": "S4",
             "text": (
-                "• Delayed Recall (Stated-Once Derived): AnchorDecay #1 (53.3%) — beats StepDelete (40.0%) by +13.3 pp (sig.).\n"
-                "• Math (GSM8K, B=160): 60.2% accuracy; AutoTune cut loops 4.4× (8.8% → 2.0%) and non-termination 53% → 23%."
+                "• Remembering Earlier Steps: AnchorDecay ranked #1 (53.3%), beating full step deletion (40.0%) by +13.3%.\n"
+                "• Math Problems (GSM8K): Reached 60.2% accuracy and reduced endless looping by 4.4× (8.8% → 2.0%)."
             ),
             "x": 36, "y": 72, "width": 648, "height": 44,
-            "font_size": 12, "bold": True, "color": INK, "font_family": "Roboto", "line_spacing": 130,
+            "font_size": 12.5, "bold": True, "color": INK, "font_family": "Roboto", "line_spacing": 132,
         },
         # fig2 inserted at x=42, y=122, width=636, height=245
         {
             "op": "set-notes", "slide": "S4",
-            "text": "Highlight the main result: when an intermediate value is computed mid-reasoning and needed after distractors, AnchorDecay is #1 (+13.3 pp over StepDelete).",
+            "text": "Explain simply: when the model computes a number early and needs it several steps later, AnchorDecay comes #1 (53.3% vs 40.0% for deleting whole steps), and cuts looping 4.4x on math.",
         },
     ]
 
@@ -303,10 +310,7 @@ def main() -> None:
     print("Resolved slide IDs:", resolved)
 
     figs = ROOT / "outputs" / "figures"
-    shots = ROOT / "submission" / "screenshots"
     images = [
-        ("S3", vis_crop, 36, 136, 312, 240),
-        ("S3", shots / "01_terminal_unit_tests_and_audit.png", 372, 136, 312, 193),
         ("S4", figs / "fig2_stated_once_regime_split.png", 42, 122, 636, 245),
     ]
     for pid, img_path, x, y, w, h in images:
