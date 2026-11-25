@@ -1,0 +1,7 @@
+info_type,baseline,n_problems,diff_pp,ci_lo_pp,ci_hi_pp,wins,ties,losses,significant
+derived,PromptRandom Native,60,4.17,-3.33,11.39,26,17,17,False
+derived,StepDelete,60,13.33,5.0,21.67,25,27,8,True
+derived,R-KV Pinned,60,48.89,39.44,57.78,45,14,1,True
+stated,PromptRandom Native,60,-10.0,-16.39,-3.89,8,30,22,True
+stated,StepDelete,60,-4.44,-10.56,2.22,9,36,15,False
+stated,R-KV Pinned,60,14.44,7.22,21.67,25,28,7,True

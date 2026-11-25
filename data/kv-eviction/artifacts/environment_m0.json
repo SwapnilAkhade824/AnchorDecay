@@ -1,0 +1,9 @@
+{
+  "torch": "2.14.1+cu130",
+  "transformers": "4.57.1",
+  "datasets": "4.8.5",
+  "gpu": "NVIDIA A100-SXM4-80GB",
+  "model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
+  "kvevict": "0.1.0",
+  "time": "2026-11-21 04:39:09"
+}

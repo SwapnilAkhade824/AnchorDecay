@@ -1,0 +1,16 @@
+subset,variant,tag,n_problems,n_runs,acc,loop_rate,nonterm_rate,mean_gen_tokens
+matched_n73,FullKV,fullkv_Binf,73,219,0.8676,0.0,0.1233,1715.1
+matched_n73,PromptRand_Native,prompt_random_native_B160_c3714378,73,438,0.7283,0.016,0.1918,1845.0
+matched_n73,StepDelete_lowA,step_delete_B160_41cc9a1c,73,219,0.7078,0.0137,0.1826,1847.0
+matched_n73,AD_oldest_vnorm,anchordecay_B160_304f92c9,73,219,0.6712,0.0183,0.1918,1763.0
+matched_n73,AD_lowA_vnorm,anchordecay_B160_a04b7c39,73,219,0.6484,0.0639,0.4932,2865.8
+matched_n73,AD_lowA_attn,anchordecay_B160_c7ce2eac,73,219,0.6986,0.032,0.2557,2213.1
+matched_n73,AD_lowA_rand,anchordecay_B160_7668a033,73,438,0.6416,0.0799,0.4247,2719.3
+matched_n43,FullKV,fullkv_Binf,43,129,0.907,0.0,0.0698,1548.4
+matched_n43,PromptRand_Native,prompt_random_native_B160_c3714378,43,258,0.7946,0.0078,0.1085,1540.4
+matched_n43,StepDelete_lowA,step_delete_B160_41cc9a1c,43,129,0.7674,0.0155,0.1395,1645.7
+matched_n43,AD_oldest_vnorm,anchordecay_B160_304f92c9,43,129,0.7287,0.0078,0.1163,1452.8
+matched_n43,AD_lowA_vnorm,anchordecay_B160_a04b7c39,43,129,0.7209,0.0388,0.3566,2396.3
+matched_n43,AD_lowA_attn,anchordecay_B160_c7ce2eac,43,129,0.7519,0.0078,0.1318,1820.1
+matched_n43,AD_lowA_kmeans,anchordecay_B160_32ec1918,43,256,0.7422,0.0853,0.3217,2400.8
+matched_n43,AD_lowA_rand,anchordecay_B160_7668a033,43,258,0.7209,0.062,0.314,2340.7

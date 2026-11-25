@@ -1,0 +1,6 @@
+method,mean_logp,answer_logp,argmax_agree
+fullkv,-0.2998,-0.0389,0.9064
+prompt_random_native,-0.4306,-0.1064,0.8579
+anchordecay,-0.4449,-0.1103,0.8539
+step_delete,-0.4725,-0.1202,0.8491
+rkv_pinned,-0.4892,-0.1386,0.8454

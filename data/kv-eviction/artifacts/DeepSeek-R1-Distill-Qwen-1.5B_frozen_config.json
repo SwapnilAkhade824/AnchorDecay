@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
+  "COMMON": {
+    "recency": 32,
+    "B_buf_max": 128
+  },
+  "AD": {
+    "anchor_k": 3,
+    "anchor_select": "value_norm",
+    "lam_a": 1.0,
+    "lam_v": 1.0,
+    "lam_r": 1.0,
+    "value_ref": "fixed",
+    "aggregate": "mean",
+    "anchor_evict": "lowA",
+    "seg_max_len": 48
+  },
+  "budgets": {
+    "gsm8k": [
+      160,
+      336,
+      688
+    ],
+    "math500": [
+      304,
+      624,
+      1248
+    ],
+    "stated_once": [
+      240,
+      512,
+      1024
+    ],
+    "passkey": [
+      128,
+      256,
+      512
+    ]
+  },
+  "seeds": {
+    "gen": 3,
+    "ev": 2
+  },
+  "transformers": "4.57.1",
+  "torch": "2.14.1+cu130",
+  "global_seed": 1234
+}

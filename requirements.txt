@@ -1,0 +1,16 @@
+# AnchorDecay (kvevict) — Requirements
+#
+# 1. Local Offline Compilation, Analysis & Zero-GPU Exam Demo
+numpy>=1.26.0
+pandas>=2.1.0
+matplotlib>=3.8.0
+scipy>=1.11.0
+tqdm>=4.66.0
+
+# 2. Exact Colab A100 GPU Execution Versions (recorded in kv-eviction/artifacts/environment_m0.json)
+# Install these in Google Colab / GPU environment when re-running inference benchmarks:
+# torch==2.14.1+cu130
+# transformers==4.57.1
+# datasets==4.8.5
+# accelerate
+# math-verify

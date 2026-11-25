@@ -1,0 +1,7 @@
+dataset,B_gen,a,b,n,diff,ci,ci_two_stage,win_tie_loss
+gsm8k,160,anchordecay_B160_304f92c9,prompt_random_native_B160_c3714378,200,-0.0983,"(-0.135, -0.0625)","(-0.1442, -0.0542)","(28, 99, 73)"
+gsm8k,160,anchordecay_B160_304f92c9,rkv_pinned_B160_c3714378,200,0.22,"(0.17, 0.2717)","(0.1617, 0.28)","(93, 91, 16)"
+gsm8k,160,anchordecay_B160_304f92c9,step_delete_B160_5192537b,200,-0.0283,"(-0.065, 0.0083)","(-0.075, 0.0183)","(34, 122, 44)"
+stated_once,512,anchordecay_B512_304f92c9,prompt_random_native_B512_c3714378,120,-0.0292,"(-0.0792, 0.0194)","(-0.0931, 0.0347)","(34, 47, 39)"
+stated_once,512,anchordecay_B512_304f92c9,rkv_pinned_B512_c3714378,120,0.3167,"(0.25, 0.3833)","(0.2361, 0.3972)","(70, 42, 8)"
+stated_once,512,anchordecay_B512_304f92c9,step_delete_B512_5192537b,120,0.0444,"(-0.0083, 0.1)","(-0.025, 0.1167)","(34, 63, 23)"

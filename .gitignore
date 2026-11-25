@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+.venv/
+venv/
+*.egg-info/
+
+# Local Classroom / Drive staging folder (uploaded separately, not versioned)
+submission/
+
+# 93 MB consolidated duplicate of results/*.jsonl — not used by any script; kept on Google Drive
+data/kv-eviction/artifacts/compact_benchmark_records.jsonl
