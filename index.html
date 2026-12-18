@@ -1,158 +1,136 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AnchorDecay — KV-Cache Eviction for Reasoning Models (Group 27)</title>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent2: #10b981;
-      --accent3: #f97316;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(135deg, #0f172a 0%, #172554 100%);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 2rem 1rem;
-    }
-    .wrap {
-      max-width: 920px;
-      width: 100%;
-    }
-    .badge {
-      display: inline-block;
-      padding: 0.3rem 0.75rem;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.15);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      color: var(--accent);
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin-bottom: 1rem;
-    }
-    h1 {
-      margin: 0 0 0.6rem;
-      font-size: clamp(1.7rem, 3.5vw, 2.4rem);
-      line-height: 1.2;
-    }
-    .sub {
-      color: var(--muted);
-      font-size: 1.02rem;
-      line-height: 1.55;
-      margin-bottom: 1.75rem;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 1rem;
-      margin-bottom: 1.75rem;
-    }
-    .card {
-      background: rgba(30, 41, 59, 0.9);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.25rem;
-      text-decoration: none;
-      color: inherit;
-      transition: transform 0.15s ease, border-color 0.15s ease;
-      display: flex;
-      flex-direction: column;
-      gap: 0.45rem;
-    }
-    .card:hover {
-      transform: translateY(-2px);
-      border-color: var(--accent);
-    }
-    .card h2 {
-      margin: 0;
-      font-size: 1.1rem;
-      color: #fff;
-    }
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.92rem;
-      line-height: 1.45;
-    }
-    .tag {
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .t1 { color: var(--accent); }
-    .t2 { color: var(--accent2); }
-    .t3 { color: var(--accent3); }
-    .meta {
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1rem 1.25rem;
-      font-size: 0.9rem;
-      color: var(--muted);
-      line-height: 1.6;
-    }
-    .meta strong { color: var(--text); }
-    .meta a { color: var(--accent); text-decoration: none; }
-    .meta a:hover { text-decoration: underline; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnchorDecay — KV-Cache Eviction for Small Reasoning Models (Group 27)</title>
+<style>
+:root { color-scheme: light; --ink:#2b2b28; --muted:#6a675f; --rule:#d9d5cb; --bg:#fbfaf7; --accent:#1f4e79; --hl:#eef2f6; }
+* { box-sizing: border-box; }
+html { font-size: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Charter", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 3.5rem 1.5rem 5rem;
+}
+header h1 {
+  font-size: clamp(1.7rem, 1.3rem + 1.4vw, 2.25rem);
+  line-height: 1.2;
+  margin: 0 0 .75rem;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.authors { margin: 0; }
+.affil { margin: .25rem 0 0; color: var(--muted); font-size: .95rem; }
+.abstract {
+  font-size: 1rem;
+  margin: 2rem 0;
+  padding-left: 1rem;
+  border-left: 2px solid var(--rule);
+}
+h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 2.5rem 0 .75rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--rule);
+}
+a { color: var(--accent); }
+code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .85em; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0 1.5rem;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: .9rem;
+}
+thead th {
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  font-weight: 600;
+  padding: .5rem .6rem;
+  text-align: left;
+}
+tbody td {
+  padding: .55rem .6rem;
+  border-bottom: 1px solid #ece9e1;
+  vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: 1.5px solid var(--ink); }
+tbody tr.hl td { background: var(--hl); }
+.desc { color: var(--muted); }
+footer {
+  margin-top: 3.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  font-size: .88rem;
+  color: var(--muted);
+}
+</style>
 </head>
 <body>
-  <main class="wrap">
-    <span class="badge">Group 27 · MIT Academy of Engineering, Pune · Generative AI Course</span>
-    <h1>AnchorDecay: Context-Aware Progressive KV-Cache Eviction for Reasoning Models</h1>
-    <p class="sub">
-      Companion web portal for our research paper <em>"Is Reasoning-Step Structure Worth Its Cost in KV-Cache Eviction for Small Reasoning Models?"</em>
-      Evaluated on <code>DeepSeek-R1-Distill-Qwen-1.5B</code> across 44 frozen JSONL logs (17,469 generations).
-    </p>
+<main>
+  <header>
+    <h1>Is Reasoning-Step Structure Worth Its Cost in KV-Cache Eviction for Small Reasoning Models?</h1>
+    <p class="authors">Singh Vivek Sunilkumar (202401110015), Swapnil Santosh Akhade (202401110002), Mansi Harish Somani (202401110005)</p>
+    <p class="affil">Group 27 · Guide: Mrs. Anita Shingade · Dept. of CSE (AI &amp; ML), MIT Academy of Engineering, Pune</p>
+  </header>
 
-    <div class="grid">
-      <a class="card" href="outputs/exam_dashboard.html">
-        <span class="tag t1">Interactive App</span>
-        <h2>Results &amp; Audit Dashboard</h2>
-        <p>Explore GSM8K, Stated-Once, AutoTune, failure-mode breakdowns, paired bootstrap CIs, and real trace comparisons.</p>
-      </a>
+  <p class="abstract">
+    Companion site for the <b>AnchorDecay</b> project. All figures, tables, and interactive walkthroughs below are
+    generated directly from 44 frozen JSONL logs (17,469 generations of <code>DeepSeek-R1-Distill-Qwen-1.5B</code>)
+    on GSM8K and the Stated-Once delayed-dependency benchmark.
+  </p>
 
-      <a class="card" href="outputs/anchordecay_visualizer.html">
-        <span class="tag t2">Interactive Demo</span>
-        <h2>Token-by-Token Cache Visualizer</h2>
-        <p>Step through PINNED, BUFFER, TIER 1, and TIER 2 anchor eviction interactively on synthetic and real GSM8K traces.</p>
-      </a>
+  <h2>Interactive Pages</h2>
+  <table>
+    <thead>
+      <tr><th>Page</th><th>What it shows</th></tr>
+    </thead>
+    <tbody>
+      <tr class="hl">
+        <td><a href="outputs/exam_dashboard.html"><b>Results &amp; Audit Dashboard</b></a></td>
+        <td class="desc">Full results companion: problem setup, GSM8K &amp; Stated-Once tables, paired bootstrap CIs, two-run comparison, failure-mode diagnostics, real traces, and viva notes.</td>
+      </tr>
+      <tr class="hl">
+        <td><a href="outputs/anchordecay_visualizer.html"><b>KV-Cache Visualizer</b></a></td>
+        <td class="desc">Token-by-token walkthrough of PINNED, BUFFER, TIER 1, and TIER 2 anchor eviction on synthetic and real GSM8K reasoning traces (AnchorDecay vs. StepDelete).</td>
+      </tr>
+    </tbody>
+  </table>
 
-      <a class="card" href="paper/main.pdf">
-        <span class="tag t3">IEEE Research Paper</span>
-        <h2>Final Research Paper (PDF)</h2>
-        <p>Full IEEE-format paper detailing methodology, matched-budget benchmarks, flush cost analysis, and design criteria.</p>
-      </a>
+  <h2>Paper, Slides &amp; Source</h2>
+  <table>
+    <thead>
+      <tr><th>Artifact</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><a href="paper/main.pdf">Final Research Paper (PDF)</a></td>
+        <td class="desc">IEEE conference paper (<a href="paper/main.tex">LaTeX source</a>, <a href="paper/references.bib">BibTeX</a>).</td>
+      </tr>
+      <tr>
+        <td><a href="presentation/KV-Cache-Eviction-Presentation.pdf">Presentation Slides (PDF)</a></td>
+        <td class="desc">18-slide research paper presentation (<a href="presentation/KV-Cache-Eviction-Presentation.pptx">PPTX</a> · <a href="https://docs.google.com/presentation/d/1uw7CUiwIcr9n1AVGeneH2oew15K6tKInkqtQFPcnW7o/edit">Google Slides</a>).</td>
+      </tr>
+      <tr>
+        <td><a href="https://github.com/SwapnilAkhade824/AnchorDecay">GitHub Repository</a></td>
+        <td class="desc"><code>kvevict/</code> engine, Colab notebooks, offline verification scripts, and frozen JSONL archive.</td>
+      </tr>
+    </tbody>
+  </table>
 
-      <a class="card" href="presentation/KV-Cache-Eviction-Presentation.pdf">
-        <span class="tag t3">Slides</span>
-        <h2>Presentation Deck (PDF)</h2>
-        <p>18-slide research paper presentation covering motivation, architecture, experimental results, and key takeaways.</p>
-      </a>
-    </div>
-
-    <div class="meta">
-      <strong>Group 27 Members:</strong>
-      Singh Vivek Sunilkumar (202401110015) ·
-      Swapnil Santosh Akhade (202401110002) ·
-      Mansi Harish Somani (202401110005)<br />
-      <strong>Project Guide:</strong> Mrs. Anita Shingade · Department of CSE (AI &amp; ML), MITAOE Pune<br />
-      <strong>Source Code:</strong>
-      <a href="https://github.com/SwapnilAkhade824/AnchorDecay">github.com/SwapnilAkhade824/AnchorDecay</a>
-    </div>
-  </main>
+  <footer>
+    Generative AI Course Project · Group 27 · MIT Academy of Engineering, Pune
+  </footer>
+</main>
 </body>
 </html>
