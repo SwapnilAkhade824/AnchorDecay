@@ -5,14 +5,15 @@
 
 | | |
 |---|---|
-| **Group Sr. No.** | `XX` *(to be filled)* |
-| **Pathway** | `<Exam Reform Pathway>` *(to be filled)* |
-| **Team** | Singh Vivek Sunilkumar · Swapnil Santosh Akhade · Mansi Harish Somani |
+| **Group No.** | **27** |
+| **Research Paper Title** | *Is Reasoning-Step Structure Worth Its Cost in KV-Cache Eviction for Small Reasoning Models?* ([`paper/main.pdf`](paper/main.pdf)) |
+| **Team (Name · PRN / Roll No.)** | Singh Vivek Sunilkumar (`202401110015`) · Swapnil Santosh Akhade (`202401110002`) · Mansi Harish Somani (`202401110005`) |
 | **Project Guide** | Mrs. Anita Shingade |
 | **Model** | `deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B` (28 layers, 12 Q heads, 2 KV heads, d = 128, BF16) |
 | **Evidence** | 44 frozen JSONL logs · **17,469 generations** · verified offline |
-| **Presentation (Google Slides)** | [AnchorDecay 5-Slide Presentation Deck](https://docs.google.com/presentation/d/1uw7CUiwIcr9n1AVGeneH2oew15K6tKInkqtQFPcnW7o/edit) |
-| **Live demo pages** | `outputs/exam_dashboard.html` (results) · `outputs/anchordecay_visualizer.html` (token-by-token cache walkthrough) |
+| **GitHub Repository** | [github.com/SwapnilAkhade824/AnchorDecay](https://github.com/SwapnilAkhade824/AnchorDecay) |
+| **Live Deployment (GitHub Pages)** | [swapnilakhade824.github.io/AnchorDecay](https://swapnilakhade824.github.io/AnchorDecay/) ([Dashboard](https://swapnilakhade824.github.io/AnchorDecay/outputs/exam_dashboard.html) · [Visualizer](https://swapnilakhade824.github.io/AnchorDecay/outputs/anchordecay_visualizer.html)) |
+| **Presentation Slides** | [`presentation/KV-Cache-Eviction-Presentation.pdf`](presentation/KV-Cache-Eviction-Presentation.pdf) · [`KV-Cache-Eviction-Presentation.pptx`](presentation/KV-Cache-Eviction-Presentation.pptx) · [Google Slides](https://docs.google.com/presentation/d/1uw7CUiwIcr9n1AVGeneH2oew15K6tKInkqtQFPcnW7o/edit) |
 
 ---
 
@@ -114,7 +115,7 @@ The **frozen experimental archive** (all generated outputs) is in `data/kv-evict
 ### A. Zero-GPU local verification (any laptop, ~1 minute)
 
 ```powershell
-git clone <REPO_URL> AnchorDecay
+git clone https://github.com/SwapnilAkhade824/AnchorDecay.git
 cd AnchorDecay
 python -m venv .venv
 .venv\Scripts\activate            # macOS / Linux: source .venv/bin/activate
@@ -205,24 +206,28 @@ ablations; a Triton/CUDA flush kernel; larger models and longer-context tasks.
 
 ---
 
-## 7. Team Contributions *(proposed — to be confirmed by the team)*
+## 7. Team Members (Group 27)
 
-| Member | Primary ownership |
-|---|---|
-| Singh Vivek Sunilkumar | `<to fill>` |
-| Swapnil Santosh Akhade | `<to fill>` |
-| Mansi Harish Somani | `<to fill>` |
+| Name | PRN / Roll No. | Email |
+|---|---|---|
+| Singh Vivek Sunilkumar | `202401110015` | `202401110015@mitaoe.ac.in` |
+| Swapnil Santosh Akhade | `202401110002` | `202401110002@mitaoe.ac.in` |
+| Mansi Harish Somani | `202401110005` | `202401110005@mitaoe.ac.in` |
+
+*Project Guide:* Mrs. Anita Shingade (`anita.shingade@mitaoe.ac.in`), Department of CSE (AI & ML), MIT Academy of Engineering, Pune.
 
 ---
 
 ## 8. Repository Structure
 
 ```text
-├── README.md · EXECUTION_GUIDE.md · DATASET_AND_LINKS.md · requirements.txt
-├── kvevict/        core Python package (12 modules)
-├── scripts/        offline compiler, dashboard / visualizer builders, exam demo
-├── notebooks/      executed Colab notebooks (Run 1, Run 2)
-├── outputs/        tables/, figures/, exam_dashboard.html, anchordecay_visualizer.html
-├── docs/           final report, research spec, playbook, compendium
+├── README.md · EXECUTION_GUIDE.md · DATASET_AND_LINKS.md · requirements.txt · index.html
+├── kvevict/           core Python package (12 modules)
+├── scripts/           offline compiler, dashboard / visualizer builders, exam demo
+├── notebooks/         executed Colab notebooks (Run 1, Run 2)
+├── outputs/           tables/, figures/, exam_dashboard.html, anchordecay_visualizer.html
+├── paper/             final IEEE research paper (main.pdf, main.tex, references.bib, figures/)
+├── presentation/      final 18-slide presentation (KV-Cache-Eviction-Presentation.pdf & .pptx)
+├── docs/              project report, research spec, playbook, compendium
 └── data/kv-eviction/  frozen results (44 JSONL) + artifacts
 ```

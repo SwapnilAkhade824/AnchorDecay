@@ -1,0 +1,645 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[normalem]{ulem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\authoremail}[1]{\href{mailto:#1}{\textcolor{blue}{\uline{#1}}}}
+
+% Colors shared by Fig. 1 and the data figures.
+\definecolor{cPrompt}{HTML}{5D6B8A}
+\definecolor{cBuffer}{HTML}{00A884}
+\definecolor{cTierOne}{HTML}{257DE0}
+\definecolor{cTierTwo}{HTML}{F47230}
+\definecolor{cEvict}{HTML}{9A9A9A}
+
+\newcommand{\Bgen}{B_{\mathrm{gen}}}
+\newcommand{\Bbuf}{B_{\mathrm{buf}}}
+\newcommand{\Ttarget}{T_{\mathrm{target}}}
+
+\begin{document}
+
+\title{Is Reasoning-Step Structure Worth Its Cost in KV-Cache Eviction for Small Reasoning Models?}
+
+\author{
+  \IEEEauthorblockN{Singh Vivek Sunilkumar}
+  \IEEEauthorblockA{\textit{Department of CSE (AIML)}\\
+    \textit{MIT Academy of Engineering}\\
+    Pune, India\\
+  \authoremail{202401110015@mitaoe.ac.in}}
+  \and
+  \IEEEauthorblockN{Swapnil Santosh Akhade}
+  \IEEEauthorblockA{\textit{Department of CSE (AIML)}\\
+    \textit{MIT Academy of Engineering}\\
+    Pune, India\\
+  \authoremail{202401110002@mitaoe.ac.in}}
+  \and
+  \IEEEauthorblockN{Mansi Harish Somani}
+  \IEEEauthorblockA{\textit{Department of CSE (AIML)}\\
+    \textit{MIT Academy of Engineering}\\
+    Pune, India\\
+  \authoremail{202401110005@mitaoe.ac.in}}
+  \and
+  \IEEEauthorblockN{Anita Shingade}
+  \IEEEauthorblockA{\textit{Department of CSE (AIML)}\\
+    \textit{MIT Academy of Engineering}\\
+    Pune, India\\
+  \authoremail{anita.shingade@mitaoe.ac.in}}
+}
+
+\maketitle
+
+\begin{abstract}
+  The reasoning models generate long trails of thought, and the KV cache storing these grows linearly with
+  each generated token. With 1.5B parameters for a model operating in BF16, a single cached position will be
+  of size 28,672 bytes. Hence, thousand-token-plus traces will quickly exceed tens of megabytes per trace and
+  limit batch concurrency. One interesting method to reduce this size of cache is to look into how reasoning
+  operates and keep only the most recent steps intact, while compressing the oldest steps to just some anchor
+  tokens, rather than dropping them altogether. Such a training-free compression strategy was created in
+  AnchorDecay and compared to simple baseline approaches, when provided equal amounts of memory. AnchorDecay
+  preserves the prompt and 32-token recent window, keeps all the intact steps until memory runs out, and
+  reduces the least useful steps to just three anchor tokens based on the value-vector norm. We froze
+  DeepSeek-R1-Distill-Qwen-1.5B's settings after the pilot split and evaluated it on 200 GSM8K questions
+  ($\Bgen=160$) and 120 questions from a synthetic dependency problem, Stated-Once ($\Bgen=512$), along with
+  prompt-pinned random eviction (per-head and shared masks), whole-step eviction (StepDelete), and an R-KV
+  style scorer. In both problems, the most accurate compression method was random eviction with a separate
+  mask for each KV head (Random-Head), being 9.83 percentage points more accurate than AnchorDecay on GSM8K
+  (95\% paired CI 6.25--13.50). The methods were statistically indistinguishable in Stated-Once, while
+  AnchorDecay was 36--47 times slower at flushing memory. Analysis of outcomes shows different failure modes,
+  in which step-based eviction leads to more ``wrong but finished'' answers on GSM8K and non-terminating runs
+  on Stated-Once. We provide a benchmark of negative results, outcome breakdown diagnostic, and specific
+  design criteria needed for effective structured compression policy: per-head retention mask, span-level
+  numeric anchor, validated step boundaries, and low-cost flushing mechanism.
+\end{abstract}
+
+\begin{IEEEkeywords}
+  cache eviction, chain of thought, KV cache, large language models, memory-efficient inference, reasoning models
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+Reasoning models like DeepSeek-R1~\cite{guo2025deepseekr1} obtain their conclusions through writing
+long chains of thoughts~\cite{wei2022cot}, where they define variables, do calculations, check their results,
+and backtrack. The decoding process maintains a key-value vector for each layer of each generated token
+within a key-value (KV) cache to prevent redundancy~\cite{vaswani2017attention}. For the 1.5B parameter model
+we use, each position in the KV cache takes 28,672 bytes, which means thousands-of-token sequences take tens
+of MBs of space.
+
+Choosing which tokens to evict is hard because an initial intermediate value could remain unused for hundreds
+of tokens before
+settling on the ultimate choice while recently arrived text might just repeat the context. Many eviction
+methods compute scores
+for each token based on aggregated attention~\cite{zhang2023h2o,li2024snapkv} by including key
+redundancies~\cite{cai2025rkv}
+or value vector norms~\cite{guo2024value,chang2026vase}. New methods, however, operate on multiple
+token-level thoughts or
+reasoning processes~\cite{ramachandran2026thinkv,liu2026tam,feng2026stepkv} driven by interpretability
+results where a few such
+steps are highly influential in determining the outcome~\cite{bogdan2025anchors}. In contrast, Wang et
+al.~\cite{wang2026random}
+found that uniform random eviction per attention head with a pinned prompt performs similarly to the top
+performing evictors in
+various reasoning tasks because of trace redundancy across heads.
+
+\textbf{Research Gap and Goals.} Current step-wise eviction strategies have seldom been compared with per-head
+random eviction with the same budget, which masks the relationship between masking precision and scoring
+accuracy and ignores flush time and incorrect termination issues. Our goal is to examine if the extra
+mechanisms in step-wise eviction strategies are worthwhile in accuracy and flush overhead.
+
+For giving a fair assessment of the proposed structured approach, we created the \textbf{AnchorDecay}, which
+fixes the prompt and recency window, keeps entire steps as they are while the memory allows, and downsizes
+the least-utility steps to three anchor tokens. Keeping the hyperparameters fixed on a pilot run, we tested
+DeepSeek-R1-Distill-Qwen-1.5B on GSM8K~\cite{cobbe2021gsm8k} and a synthetic dependency problem
+(Stated-Once). The per-head random eviction scheme was better in terms of accuracy and was 36-47$\times$
+faster. We present this null result with
+four contributions:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\topsep}{2pt}
+  \item \textbf{AnchorDecay:} a zero-training four-state eviction policy and engine compaction that retains
+    tokens without changing rotary coordinates.
+  \item \textbf{Controlled Testing:} comparisons to random, delete, and redundancy-aware baselines with
+    matched budget and
+    paired bootstrap confidence intervals.
+  \item \textbf{Result Dissection:} a dissection between wrong but completed responses and non-terminating runs.
+  \item \textbf{Design Dissection:} analysis of mask resolution, digit tokenization, and step division for
+    future structured policies.
+\end{itemize}
+
+%=====================================================================
+\section{Related Work}
+%=====================================================================
+
+\subsection{Token-Level Eviction Scoring}
+H$_2$O maintains both high-attention heavy-hitters and a recent window~\cite{zhang2023h2o},
+StreamingLLM maintains initial sink tokens through a sliding window~\cite{xiao2024streaming}, and SnapKV uses
+prompt positions based on end-of-prompt observation windows~\cite{li2024snapkv}. Since attention
+weights alone do not consider value magnitude~\cite{kobayashi2020norm}, Guo et al.~\cite{guo2024value}
+propose to use norm values for value vectors. Recent long-reasoning approaches enhance token scoring by lazy
+eviction (LazyEviction~\cite{zhang2026lazyeviction}), layer-wise adaptive pruning (Lethe~\cite{zeng2026lethe}),
+pre-RoPE key scoring (TriAttention~\cite{mao2026triattention}), matrix-free ranking (EpiKV~\cite{kolawole2026epikv}),
+payload-aware scoring (AvoKV-E~\cite{yu2026avokv}), and RL-enhanced policies (ForesightKV~\cite{dong2026foresightkv}).
+
+\subsection{Redundancy, Reasoning Structure, and Evaluation}
+In R-KV, redundant tokens are removed using key cosine similarity with attention importance~\cite{cai2025rkv}.
+The thought level methods include ThinKV (thought type precision eviction~\cite{ramachandran2026thinkv}), TAM
+(adaptive thought budget compaction~\cite{liu2026tam}), and StepKV (agent step
+eviction~\cite{feng2026stepkv}), and also LightThinker~\cite{zhang2025lightthinker}
+and AbridgeKV~\cite{cai2026abridgekv} that fine-tune models for thoughts compression.
+AnchorDecay is similar to TAM and StepKV, but it does not train any model and uses anchor tokens.
+
+Per-head random eviction outperforms scored approaches in terms of efficiency, according to \emph{Random
+Attention~\cite{wang2026random}}, while \emph{VaSE~\cite{chang2026vase}} is able to combine both value
+preservation and diversity induced by random samples. Latest experiments indicate that compression leads to
+losses in the ability to follow instructions~\cite{chen2026pitfalls} and in reasoning accuracy~\cite{ai2026accuracy},
+hence the necessity of benchmarks for reasoning~\cite{liu2025hold} and byte budgeting~\cite{li2026spend}.
+Instead of yet another scoring approach, we consider step structure vs. random eviction on a budget.
+
+%=====================================================================
+\section{Problem Setting}
+%=====================================================================
+
+\subsection{Attention, Cache Memory, and Budgeted Eviction}
+In the case of queries $Q$, keys $K$, and values $V$,
+\begin{equation}
+  \mathrm{Attn}(Q,K,V)=\mathrm{softmax}\!\left(\frac{QK^{\top}}{\sqrt{d}}+M\right)V,
+  \label{eq:attn}
+\end{equation}
+where $d$ is the dimensionality of the head and $M$ contains $-\infty$ for invalid positions. The memory
+requirements for a transformer with $L$
+layers, $H_{kv}$ KV heads, and $b$ bytes per element are
+\begin{equation}
+  M_{\mathrm{KV}}(T)=2\,L\,H_{kv}\,T\,d\,b
+  \label{eq:mem}
+\end{equation}
+bytes to cache $T$ positions (factor 2 for keys and values). The model parameters are $L=28$, $d=128$, and $H_q=12$
+query heads that share $H_{kv}=2$ KV heads using grouped-query attention~\cite{ainslie2023gqa}. In BF16 ($b=2$), a
+position requires $m_{\mathrm{pos}}=2\cdot 28\cdot 2\cdot 128\cdot 2=28{,}672$ bytes ($\approx 4.6$\,MB when
+160 tokens are generated and $\approx 14.7$\,MB when 512).
+
+Denote the prompt length by $P$ and the budget for generating tokens by $\Bgen$. Since all policies fix the
+prompt in place,
+the position set $\mathcal{K}_t$ at time step $t$ is such that
+\begin{equation}
+  |\mathcal{K}_t|\le P+\Bgen,
+  \label{eq:budget}
+\end{equation}
+aimed at maximizing the expected quality of continuation $\mathcal{Q}$:
+\begin{equation}
+  \max_{\mathcal{K}_t}\ \mathbb{E}\big[\mathcal{Q}(\text{continuation}\mid\mathcal{K}_t)\big]\quad\text{subject
+  to \eqref{eq:budget}}.
+  \label{eq:objective}
+\end{equation}
+Since future text is not known during decoding, causal proxy signals are used. The key difference is that
+the \emph{shared} mask ensures identical logical positions in all layers and heads (which makes compaction easy),
+whereas the \emph{per-head} mask allows different subsets of the same size per layer--head pair, where tokens
+evicted in one head can still live on in other heads. AnchorDecay uses the shared mask;
+Table~\ref{tab:notation} contains
+all notation used in the paper.
+
+\begin{table}[t]
+  \caption{Table of mathematical symbols and notation utilized in problem formulation, AnchorDecay scoring,
+  and evaluation.}
+  \label{tab:notation}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{1.8pt}
+  \begin{tabular}{@{}ll|ll@{}}
+    \toprule
+    Symbol & Description & Symbol & Description \\
+    \midrule
+    $Q,K,V,M$ & Query, key, value, mask & $v_{l,h,i}, m_{l,h}$ & Value norm., calib. median \\
+    $L,H_q,H_{kv}$ & Layers, Q/KV heads & $A_i, k, \mathcal{A}_s$ & Anchor score, $k{=}3$, set \\
+    $d, b, T$ & Head dim., bytes, length & $w, \alpha_{l,g,j,i}$ & Window ($8$), obs. attn. \\
+    $P, \Bgen$ & Prompt length, gen. cap. & $I_s, V_s, R_s$ & Attn., val., red.\ scores \\
+    $\Bbuf, \Ttarget$ & Refill buffer, target & $c_{s,l,h}, \rho$ & Centroid, cosine similarity \\
+    $\mathcal{K}_t, n_t$ & Kept set, cache size & $\hat{I}_s,\hat{V}_s,\hat{R}_s$ & Min--max normalized signals \\
+    $s=[a_s,b_s)$ & Step token interval & $\lambda_a,\lambda_v,\lambda_r$ & Utility weights ($1,1,1$) \\
+    $\ell_{\min,\mathrm{per},\max}$ & Bounds ($4,12,48$) & $U_s, J, \epsilon$ & Utility, pilot obj., stab. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%=====================================================================
+\section{AnchorDecay}
+\label{sec:method}
+%=====================================================================
+
+\begin{figure*}[t]
+  \centering
+  \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        x=1cm, y=1cm, font=\footnotesize,
+        st/.style={draw=#1!78!black, fill=#1!11, rounded corners=2pt, line width=0.5pt,
+        minimum width=2.3cm, minimum height=1.0cm, align=center, inner sep=1.5pt, font=\scriptsize},
+        flow/.style={-{Stealth[length=2mm,width=1.7mm]}, line width=0.6pt, draw=black!70},
+        note/.style={font=\scriptsize, text=black!72, align=center, inner sep=1.5pt},
+        cell/.style={minimum size=3.3mm, inner sep=0pt, draw=white, line width=0.45pt, fill=#1},
+        freecell/.style={minimum size=3.0mm, inner sep=0pt, draw=black!40, dash pattern=on 1.2pt off 0.9pt,
+        line width=0.4pt},
+        brc/.style={decorate, decoration={brace, amplitude=2.6pt}, line width=0.45pt, draw=black!60},
+        lbl/.style={font=\scriptsize, text=black!80, inner sep=1pt},
+      ]
+      \node[st=cPrompt] (pin) at (0,0) {{\footnotesize\textbf{PINNED}}\\ prompt tokens,\\[-1pt] never evicted};
+      \node[st=cBuffer, right=0.45cm of pin] (buf) {{\footnotesize\textbf{BUFFER}}\\ newest tokens,\\[-1pt] open step};
+      \node[st=cTierOne, right=1.75cm of buf] (t1) {{\footnotesize\textbf{TIER 1}}\\ completed step,\\[-1pt]
+      all tokens kept};
+      \node[st=cTierTwo, right=1.75cm of t1] (t2) {{\footnotesize\textbf{TIER 2}}\\ only $k$ anchor\\[-1pt]
+      tokens kept};
+      \node[st=cEvict, right=1.75cm of t2] (ev) {{\footnotesize\textbf{EVICTED}}\\ removed from\\[-1pt] the cache};
+      \draw[flow] (buf) -- node[note, above] {step\\boundary} (t1);
+      \draw[flow] (t1) -- node[note, above] {lowest $U_s$\\at a flush} node[note, below] {keep top-$k$\\by $A_i$} (t2);
+      \draw[flow] (t2) -- node[note, above] {budget still\\exceeded} node[note, below] {oldest\\first} (ev);
+
+      \def\yb{-2.05}
+      \def\ya{-3.55}
+      \node[lbl, anchor=east, align=right] at (0.15,\yb) {before\\flush};
+      \node[lbl, anchor=east, align=right] at (0.15,\ya) {after\\flush};
+
+      \foreach \i in {0,...,5}  {\node[cell=cPrompt]  at ({0.40+0.36*\i},\yb) {};}
+      \foreach \i in {0,...,6}  {\node[cell=cTierOne] at ({2.68+0.36*\i},\yb) {};}
+      \foreach \i in {0,...,4}  {\node[cell=cTierOne] at ({5.32+0.36*\i},\yb) {};}
+      \foreach \i in {0,...,7}  {\node[cell=cTierOne] at ({7.24+0.36*\i},\yb) {};}
+      \foreach \i in {0,...,6}  {\node[cell=cBuffer]  at ({10.24+0.36*\i},\yb) {};}
+
+      \foreach \i/\h/\c in
+      {0/0.10/black!30,1/0.30/cTierTwo,2/0.12/black!30,3/0.26/cTierTwo,4/0.08/black!30,5/0.15/black!30,6/0.33/cTierTwo}
+      {\fill[\c] ({2.68+0.36*\i-0.09},{\yb+0.21}) rectangle ({2.68+0.36*\i+0.09},{\yb+0.21+\h});}
+      \foreach \i/\h/\c in
+      {0/0.31/cTierTwo,1/0.12/black!30,2/0.09/black!30,3/0.16/black!30,4/0.27/cTierTwo,5/0.29/cTierTwo,6/0.11/black!30,7/0.07/black!30}
+      {\fill[\c] ({7.24+0.36*\i-0.09},{\yb+0.21}) rectangle ({7.24+0.36*\i+0.09},{\yb+0.21+\h});}
+      \node[lbl, anchor=west, text=black!65] at (12.75,{\yb+0.33}) {bars: anchor score $A_i$};
+      \node[lbl, anchor=west, text=black!65] at (12.75,{\yb+0.02}) {(illustrative values)};
+
+      \draw[brc] (0.22,{\yb+0.62}) -- (2.38,{\yb+0.62}) node[midway, above=2.5pt, lbl] {prompt};
+      \draw[brc] (2.50,{\yb+0.62}) -- (4.98,{\yb+0.62}) node[midway, above=2.5pt, lbl] {step $s_1$};
+      \draw[brc] (5.14,{\yb+0.62}) -- (6.90,{\yb+0.62}) node[midway, above=2.5pt, lbl] {step $s_2$};
+      \draw[brc] (7.06,{\yb+0.62}) -- (9.94,{\yb+0.62}) node[midway, above=2.5pt, lbl] {step $s_3$};
+      \draw[brc] (10.06,{\yb+0.62}) -- (12.58,{\yb+0.62}) node[midway, above=2.5pt, lbl] {recency window};
+
+      \foreach \xb/\xa in {3.04/2.68, 3.76/3.04, 4.84/3.40, 7.24/5.80, 8.68/6.16, 9.04/6.52}
+      {\draw[cTierTwo!85!black, line width=0.45pt] (\xb,{\yb-0.17}) -- (\xa,{\ya+0.17});}
+      \foreach \k in {0,...,4}
+      {\draw[black!22, line width=0.35pt] ({5.32+0.36*\k},{\yb-0.17}) -- ({3.88+0.36*\k},{\ya+0.17});}
+      \foreach \k in {0,...,6}
+      {\draw[black!22, line width=0.35pt] ({10.24+0.36*\k},{\yb-0.17}) -- ({7.00+0.36*\k},{\ya+0.17});}
+
+      \foreach \i in {0,...,5} {\node[cell=cPrompt]  at ({0.40+0.36*\i},\ya) {};}
+      \foreach \i in {0,...,2} {\node[cell=cTierTwo] at ({2.68+0.36*\i},\ya) {};}
+      \foreach \i in {0,...,4} {\node[cell=cTierOne] at ({3.88+0.36*\i},\ya) {};}
+      \foreach \i in {0,...,2} {\node[cell=cTierTwo] at ({5.80+0.36*\i},\ya) {};}
+      \foreach \i in {0,...,6} {\node[cell=cBuffer]  at ({7.00+0.36*\i},\ya) {};}
+      \foreach \i in {0,...,8} {\node[freecell]      at ({9.64+0.36*\i},\ya) {};}
+
+      \draw[brc] (2.38,{\ya-0.27}) -- (0.22,{\ya-0.27}) node[midway, below=2.5pt, lbl] {prompt};
+      \draw[brc] (3.58,{\ya-0.27}) -- (2.50,{\ya-0.27}) node[midway, below=2.5pt, lbl] {$\mathcal{A}_{s_1}$};
+      \draw[brc] (5.50,{\ya-0.27}) -- (3.70,{\ya-0.27}) node[midway, below=2.5pt, lbl] {$s_2$ kept whole};
+      \draw[brc] (6.70,{\ya-0.27}) -- (5.62,{\ya-0.27}) node[midway, below=2.5pt, lbl] {$\mathcal{A}_{s_3}$};
+      \draw[brc] (9.34,{\ya-0.27}) -- (6.82,{\ya-0.27}) node[midway, below=2.5pt, lbl] {recency window};
+      \draw[brc] (12.70,{\ya-0.27}) -- (9.46,{\ya-0.27}) node[midway, below=2.5pt, lbl] {freed slots (refill
+      buffer $\Bbuf$)};
+
+      \node[lbl, anchor=west, align=left, text=black!70] at (12.95,{\ya+0.02})
+      {entries are gathered into\\ fewer physical slots; each\\ keeps its logical (rotary)\\ position};
+  \end{tikzpicture}}
+  \caption{Overview of AnchorDecay's four-state life cycle (top) and schematic cache flush (bottom).
+    Completed steps move from BUFFER to TIER~1; at a flush, lowest-utility steps ($s_1, s_3$) shrink to $k=3$
+    high-norm anchors in TIER~2 while $s_2$ remains whole, freeing $\Bbuf$ slots without changing logical
+  rotary positions.}
+  \label{fig:lifecycle}
+\end{figure*}
+
+\subsection{Retention States and Step Segmentation}
+As shown in Fig.~\ref{fig:lifecycle}, every position cached resides in one of four states: \textbf{PINNED}
+(prompt tokens, never evicted), \textbf{BUFFER} (32 generated tokens and unfinished step),
+\textbf{TIER~1} (completed steps stored intact) and \textbf{TIER~2} (reduced completed steps down to $k=3$
+anchor positions). Flush demotes low-utility TIER-1 steps to TIER~2 ($s_1, s_3$ in
+Fig.~\ref{fig:lifecycle}), leaving intact high-utility steps ($s_2$); further eviction takes place from
+TIER-2 when capacity is still exceeded, based on age order.
+
+A step is an uninterrupted segment $s=[a_s, b_s)$ that is identified automatically by text cues without a
+classifier. A step ends at a token with newline or display-math delimiter (\texttt{\textbackslash]}
+or \texttt{\$\$}), following a sentence-final punctuation mark once the segment length reaches
+$\ell_{\mathrm{period}}=12$, or before a discourse marker (e.g., ``Therefore'', ``Wait'', ``Next'') when the
+length reaches $\ell_{\min}=4$. All segments reaching length $\ell_{\max}=48$ undergo
+fallback splitting with logging. Since boundaries are not checked against human labels, each ``step'' is an
+educated guess of a segment.
+
+\subsection{Anchor Selection by Value Norm}
+For $l$, $h$, and $i$, let $v_{l,h,i}=\lVert V_{l,h,i}\rVert_2$. To normalize scales across heads, we divide
+by calibration medians $m_{l,h}$ calculated from uncompressed training traces ($\epsilon=10^{-6}$):
+\begin{equation}
+A_i=\frac{1}{L H_{kv}}\sum_{l=1}^{L}\sum_{h=1}^{H_{kv}}\frac{v_{l,h,i}}{\max(m_{l,h},\epsilon)} .
+\label{eq:anchor}
+\end{equation}
+When demoted, step $s$ retains $k=3$ token positions within $s$ that maximize $A_i$:
+\begin{equation}
+\mathcal{A}_s=\operatorname*{TopK}_{i\in s}\,(A_i,k),\qquad k=3 .
+\label{eq:topk}
+\end{equation}
+Nothing is averaged or synthesized. Value norms are used since output contributions depend both on attention
+weight and value size~\cite{kobayashi2020norm,guo2024value}, and value states with large norms are essential
+for reasoning models~\cite{chang2026vase}—but norm cannot predict future usefulness.
+
+\subsection{Ranking Completed Steps}
+Three signals determine which TIER-1 step demotes first:
+\begin{enumerate}
+\item \emph{Observation attention ($I_s$):} Because SDPA decoding omits attention weights, the engine caches
+  the last $w=8$ post-RoPE~\cite{su2024roformer} query vectors and recomputes causal attention over retained keys:
+  \begin{equation}
+    \alpha_{l,g,j,i}=\frac{\exp\!\big(q_{l,g,j}^{\top}k_{l,h(g),i}/\sqrt{d}+M_{j,i}\big)}{\sum_{u}\exp\!\big(q_{l,g,j}^{\top}k_{l,h(g),u}/\sqrt{d}+M_{j,u}\big)},
+    \label{eq:obsattn}
+  \end{equation}
+  where $h(g)$ maps query head $g$ to its KV head. Averaging $\alpha$ over layers, query heads, and the $w$
+  queries gives $I_i$, and $I_s$ is its mean over step $s$.
+\item \emph{Value evidence ($V_s$):} $V_s=\max_{i\in s}A_i$ over retained tokens in $s$.
+\item \emph{Redundancy ($R_s$):} At completion, the engine stores each step's layer--head key centroid
+  $c_{s,l,h}=|s|^{-1}\sum_{i\in s}K_{l,h,i}$. Pairwise cosine similarity ($\epsilon=10^{-8}$) is
+  \begin{equation}
+    \rho(s,t)=\frac{1}{LH_{kv}}\sum_{l=1}^{L}\sum_{h=1}^{H_{kv}}\frac{c_{s,l,h}^{\top}c_{t,l,h}}{\lVert
+    c_{s,l,h}\rVert_2\,\lVert c_{t,l,h}\rVert_2+\epsilon},
+    \label{eq:rho}
+  \end{equation}
+  and redundancy is the maximum similarity to any newer step ($R_s=0$ if none):
+  \begin{equation}
+    R_s=\max_{t:\,a_t>a_s}\rho(s,t).
+    \label{eq:redundancy}
+  \end{equation}
+\end{enumerate}
+At each flush, $I_s, V_s, R_s$ are min--max normalized ($\epsilon=10^{-8}$; zeroed if degenerate) across
+eligible TIER-1 steps and combined as
+\begin{equation}
+U_s=\lambda_a\hat{I}_s+\lambda_v\hat{V}_s-\lambda_r\hat{R}_s ,\qquad \lambda_a=\lambda_v=\lambda_r=1.
+\label{eq:utility}
+\end{equation}
+Steps with lowest $U_s$ demote first, falling back to oldest-first if only one candidate exists or utilities tie.
+
+\begin{algorithm}[t]
+\small
+\caption{AnchorDecay cache flush}
+\label{alg:flush}
+\begin{algorithmic}[1]
+  \Require cache $\mathcal{K}$, prompt length $P$, budget $\Bgen$, anchors $k$
+  \State $\Ttarget\gets P+\Bgen-\Bbuf$
+  \State Protect the prompt and the most recent 32 generated positions
+  \State Seal completed steps, leaving the open step in BUFFER
+  \State Compute $A_i$ for remaining generated positions, Eq.~\eqref{eq:anchor}
+  \State Compute $I_s, V_s, R_s, U_s$ for TIER-1 eligible steps, Eqs.~\eqref{eq:obsattn}--\eqref{eq:utility}
+  \For{eligible steps $s$ ordered by $U_s$}
+  \State \textbf{if} $|\mathcal{K}|\le\Ttarget$ \textbf{then break}
+  \State $\mathcal{A}_s\gets\operatorname{TopK}_{i\in s}(A_i,k)$; evict $s\setminus\mathcal{A}_s$; mark $s$ TIER~2
+  \EndFor
+  \While{$|\mathcal{K}|>\Ttarget$ and TIER-2 anchors exist}
+  \State Evict the oldest anchor
+  \EndWhile
+  \State \textbf{if} $|\mathcal{K}|>\Ttarget$ \textbf{then} evict oldest non-prompt tokens (logged)
+  \State Collect surviving elements in new cache; maintain logical positions
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Flush Rhythm and RoPE-Tolerant Compaction}
+\label{sec:flush}
+On hitting the limit by appending one more token ($n_t+1>P+\Bgen$), a flush operation makes space for a refill buffer
+\begin{equation}
+\Bbuf=\max\!\big(1,\ \min(128,\ \lfloor\Bgen/2\rfloor)\big)
+\label{eq:bbuf}
+\end{equation}
+until $\Ttarget=P+\Bgen-\Bbuf$ remains, ensuring that the prompt plus the 32 latest generation positions are preserved
+(Algorithm~\ref{alg:flush}). For GSM8K with $\Bgen=160, \Bbuf=80$, 80 tokens are left in the buffer after a flush, out
+of which 32 in recency plus 48 in history trigger a flush every 80 tokens. In case of surpassing $\Ttarget$
+by demoting all TIER-1 steps and TIER-2 anchors by age order, a fallback option is discarding the oldest tokens,
+other than prompts (three occurrences throughout all withheld runs recorded).
+
+Since the keys are stored after RoPE computation, compaction should not affect the logical positions. The
+engine keeps track of the map
+between physical and logical positions and collects the relevant keys and values in all layers/heads as well as provides
+the position indices from the logical sequence length.
+
+%=====================================================================
+\section{Experimental Design}
+%=====================================================================
+
+\subsection{Model, Preprocessing, and Runtime}
+All the experiments are conducted on DeepSeek-R1-Distill-Qwen-1.5B~\cite{guo2025deepseekr1,deepseek2025distill}
+using BF16 precision on a single NVIDIA A100-SXM4-80GB in Google Colab via PyTorch 2.14.1 (CUDA
+13.0)~\cite{paszke2019pytorch} and Transformers 4.57.1~\cite{wolf2020transformers}. Our experiments employ
+the batched loop with SDPA attention (\texttt{batch\_size=64}). The prompts follow the chat mode of the model
+(without the system prompt) where the user prompt is \emph{``Please reason step by step, and put your final
+answer within \texttt{\textbackslash boxed\{\}}.''} We sample the responses using temperature $0.6$,
+top-$p=0.95$, and \texttt{max\_new\_tokens=4096}; runs hitting this limit without EOS count as
+non-terminated.
+
+\subsection{Tasks and Policies Compared}
+\emph{GSM8K.} Seed random selection (seed~0) of 200 questions from GSM8K test split~\cite{cobbe2021gsm8k}
+(stripping \texttt{\#\#\#\#} tags and commas from gold numbers) was evaluated on $\Bgen=160$.
+
+\emph{Stated-Once.} Our synthetic diagnostic dataset (\texttt{make\_stated\_once}, seed~0; 120 questions,
+$\Bgen=512$) utilizes a $2\times 3\times 2\times 2$ factorial design (5 samples per cell) to test the ability of
+a model to remember $X$: \texttt{info\_type} (stated vs.\ derived in 4 modular steps of $(a\cdot n+c)\bmod 97$),
+\texttt{delay} (1, 3, or 6 arithmetic distractors), \texttt{dependency} (independent vs.\ chained), and
+\texttt{repetition} (only in the end vs.\ in mid-trace); e.g., \emph{``Task 1: Calculate $X$ using 4 modular
+steps\dots Task 2: Calculate $47\times 8+112$\dots Last task: Calculate $X+519$.''} MATH-500 and passkeys were
+not compressed, so no compression logs are provided.
+
+All compressed policies start with the prompt, ensure the recency window of 32 tokens, and use the same
+engine and budget:
+\begin{itemize}\setlength{\itemsep}{0.5pt}\setlength{\topsep}{2pt}
+\item \textbf{FullKV:} full size reference (never evicts).
+\item \textbf{Random-Head:} per-layer, per-KV-head uniform random eviction~\cite{wang2026random}.
+\item \textbf{Random-Shared:} random uniform eviction with one shared mask for layers/heads (only GSM8K).
+\item \textbf{StepDelete:} AnchorDecay with $k=0$, evicting entire steps via $U_s$.
+\item \textbf{R-KV-style:} per-head reimplementation of~\cite{cai2025rkv} with $\lambda=0.1$, $w=8$, max
+  pooling kernel 7, and prompt pinned.
+\item \textbf{AnchorDecay:} the Section~\ref{sec:method} policy with $k=3$.
+\end{itemize}
+
+\subsection{Configuration Selection, Metrics, and Checks}
+A different pilot split of 60 problems from GSM8K training dataset (seed=1; also used for calculating the
+calibration medians $m_{l,h}$) was selected using
+\begin{equation}
+J = \mathrm{Acc} - 0.25\,\mathrm{NonTerm} - 0.10\,\mathrm{Loop}
+\label{eq:selection}
+\end{equation}
+with fixed $k=3$, $\lambda_a=\lambda_v=\lambda_r=1$, fixed medians, mean heads averaging, oldest first anchor
+pruning, $\ell_{\max}=48$, a 32-tokens recency window, and refill buffer~\eqref{eq:bbuf}.
+
+Accuracy of exact matches for final answers (last \texttt{\textbackslash boxed\{\}} or trailing number after
+\texttt{</think>}), loop rate (tail $\ge 64$ tokens and $\ge 3$ iterations, or $\ge 20$ character lines
+repeated $\ge 5$ times), non-terminating (NT) rate, peak KV memory used, and average flush time are
+measured. AnchorDecay and StepDelete used 3 generations $\times$ 1 evictions per problem (600 GSM8K / 360
+Stated-Once runs); random policies used $3\times 2$ seeds (1,200 / 720 runs). Since runs within the same
+problem are correlated, we aggregate by problem and show 95\% percentile bootstrap CIs across problems
+~\cite{efron1993bootstrap}. Checks before the experiment verified CPU unit tests, exact HF
+\texttt{generate()} match, no-op rebuild, batch consistency, compaction equivalence (maximum difference
+$6.12 \times 10^{-5}$), and attention accuracy ($8.44 \times 10^{-4}$).
+
+%=====================================================================
+\section{Results}
+\label{sec:results}
+%=====================================================================
+
+\begin{table}[t]
+\caption{Out-of-sample results for GSM8K and Stated-Once. Random-Head is the best performing and fastest
+  compression scheme on both datasets, while AnchorDecay is 9.83 percentage points behind Random-Head on GSM8K
+but has 36--47$\times$ slower flush times.}
+
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lrrrrr@{}}
+  \toprule
+  Policy & Runs & Acc.\,(\%) & Loop\,(\%) & NT\,(\%) & Flush\,(s)\\
+  \midrule
+  \multicolumn{6}{@{}l}{\textit{GSM8K: 200 problems, $\Bgen=160$}}\\
+  FullKV (reference) & 600 & 84.2$^{\dagger}$ & -- & -- & --\\
+  Random-Head   & 1200 & \textbf{70.00} & 2.17 & 23.50 & 0.020\\
+  Random-Shared & 1200 & 66.33 & 3.00 & 27.83 & 0.025\\
+  StepDelete    & 600  & 63.00 & 2.33 & 19.33 & 0.610\\
+  AnchorDecay   & 600  & 60.17 & 2.00 & 23.17 & 0.721\\
+  R-KV-style    & 600  & 38.17 & 6.83 & 57.67 & 1.030\\
+  \midrule
+  \multicolumn{6}{@{}l}{\textit{Stated-Once: 120 items, $\Bgen=512$}}\\
+  FullKV (reference) & 360 & 92.8$^{\dagger}$ & -- & -- & --\\
+  Random-Head   & 720 & \textbf{66.81} & 1.94 & 26.53 & 0.017\\
+  StepDelete    & 360 & 59.44 & 2.50 & 38.06 & 0.799\\
+  AnchorDecay   & 360 & 63.89 & 2.78 & 35.00 & 0.801\\
+  R-KV-style    & 360 & 32.22 & 4.44 & 68.33 & 0.613\\
+  \bottomrule
+\end{tabular}\\[2pt]
+\parbox{\columnwidth}{\scriptsize $^{\dagger}$Reported to one decimal place; loop, NT, and flush time of FullKV
+was not recorded. Best compressed policy is marked bold.}
+\end{table}
+
+\subsection{Accuracy and Paired Comparisons}
+Table~\ref{tab:main} contains the evaluation of held-out performance on all policies.
+All compression approaches degrade relative to FullKV (by 14.2 points on GSM8K; 26.0 on Stated-Once).
+The best compressors are Random-Head for both tasks (70.00\% on GSM8K; 66.81\% on Stated-Once),
+with AnchorDecay performing at 60.17\% and 63.89\%, respectively, losing to StepDelete on GSM8K but winning
+on Stated-Once.
+
+Fig.~\ref{fig:paired} shows problem-level paired differences with 95\% bootstrap confidence intervals.
+On GSM8K, AnchorDecay is behind Random-Head by 9.83 points ($[-13.50,-6.25]$, not including zero), whereas
+its $-2.83$ point difference with StepDelete falls inside zero range. On Stated-Once, differences between
+AnchorDecay and Random-Head ($-2.92$) and StepDelete ($+4.44$) include zero; the interval half-widths
+(3.6--5.4 points) define our statistical resolution.
+
+Of the two random policies, on GSM8K, per-head masks outperform shared masks by 3.67 points (70.00\%
+vs.\ 66.33\%, unpaired). The restriction of random eviction to a shared mask eliminates more than one-third
+of the 9.83 point advantage over AnchorDecay.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\columnwidth]{figures/fig_paired.pdf}
+\caption{Paired accuracy differences (AnchorDecay minus baseline) with 95\% problem-bootstrap CIs. Only GSM8K
+  vs.\ Random-Head
+(filled circle) does not include zero, validating the 9.83-point loss.}
+\label{fig:paired}
+\end{figure}
+
+\subsection{Outcome Breakdown and Cost}
+\label{sec:outcomes}
+Since our summary captures accuracy and non-termination independently, we have
+\begin{equation}
+P(\text{finished}\wedge\text{wrong})\ \ge\ 1-\mathrm{Acc}-\mathrm{NT},
+\label{eq:floor}
+\end{equation}
+with equality when no non-terminated runs grade correct. Figure~\ref{fig:outcomes} shows contrasting failure
+patterns for different problems; on GSM8K, StepDelete and AnchorDecay yield wrong-but-finished floors of
+17.67\% and 16.67\% (compared to 6.50\% and 5.83\% for random baselines), but have similar non-termination
+(19.33\%--27.83\%). In contrast, on Stated-Once the wrong-answer floors are small (1.11\%--6.67\%), while
+step-based methods fail primarily due to non-termination (38.06\% StepDelete, 35.00\% AnchorDecay versus
+26.53\% Random-Head). Looping is infrequent (1.94\%--3.00\%), except for R-KV-style, where
+$\mathrm{Acc}+\mathrm{NT}=100.55\%$ on Stated-Once implies at least two non-terminated runs were graded
+correct.
+
+Mean peak KV memory usage is determined by budget ($\approx 6.54$\,MB for GSM8K; $\approx 18.45$\,MB for
+Stated-Once). However, flush cost exhibits huge disparity (Fig.~\ref{fig:cost}): AnchorDecay needs 0.721\,s per
+flush on GSM8K and 0.801\,s for Stated-Once compared to 0.020\,s and 0.017\,s for Random-Head
+(36$\times$ and 47$\times$ slower respectively). StepDelete is slightly faster (0.610\,s, 0.799\,s), proving that
+step-tracking, rather than anchor-selection, is responsible for Python loop overhead. R-KV-style method was the
+worst-performing (38.17\% and 32.22\% accuracy respectively); since it is our own implementation with small
+budget, we do not consider it a counterexample to R-KV~\cite{cai2025rkv}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\columnwidth]{figures/fig_outcomes.pdf}
+\caption{Breakdown of run outcomes for correctness, non-termination, and lower-bound wrong termination rates.
+  Step-based policies break due to wrong answers on GSM8K and non-terminations on Stated-Once (R-KV-type
+    policies not shown
+due to overlap with Acc+NT).}
+\label{fig:outcomes}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\columnwidth]{figures/fig_cost.pdf}
+\caption{Accuracy on exact-matched examples vs.\ mean flush time (log scale), compared to FullKV (dashed).
+  Random-Head wins on the Pareto front on both tasks, offering highest accuracy under compression with 36--47$\times$
+faster flush times.}
+\label{fig:cost}
+\end{figure}
+
+%=====================================================================
+\section{Discussion}
+\label{sec:discussion}
+%=====================================================================
+
+\subsection{Mask Granularity and Tokenization}
+Each GSM8K flush, 128 older generated positions contend for 48 slots (Section~\ref{sec:flush}), resulting in
+a single-flush survival probability of $3/8$, and an $m$-flush probability of $(3/8)^m$ for a given head.
+Under shared masks, a token becomes invisible everywhere with a probability of $1-(3/8)^m$; under per-head
+masks over $LH_{kv}=56$ layer--head combinations, it remains visible somewhere with a probability of
+$1-[1-(3/8)^m]^{56}$. After three flushes ($\approx 240$ tokens away from the window), per-head survival
+rate becomes 0.95 against 0.05 for shared masks (0.67 against 0.02 after four flushes), explaining the 3.67-point
+Random-Head vs.\ Random-Shared performance difference~\cite{wang2026random}, consistent with diversity benefits
+in VaSE~\cite{chang2026vase}. In AnchorDecay, with a shared mask, every misranked step flushes out
+simultaneously from all heads.
+
+Tokenization worsens problems for value-norm anchors, as the tokenizer used by the model breaks apart digits,
+alongside a leading space token (e.g., five tokens for ``\,1250''). Maintaining three separate high-norm tokens per step
+seldom ensures that a larger intermediate number survives intact. It corresponds to the findings on GSM8K problems,
+where AnchorDecay (16.67\%) and StepDelete (17.67\%) achieve very similar lower limits of wrong but completed
+problems. However, on Stated-Once, value loss prompts re-computation or looping until the token limit is reached, and
+thus it highlights the necessity of reporting non-termination~\cite{ai2026accuracy,chen2026pitfalls}.
+
+\subsection{Requirements for Structured Eviction}
+A negative result does not preclude the existence of a structure for eviction, but does indicate that this
+1.5B scale design is inferior to an unscored baseline. To beat per-head random eviction, the following four
+conditions are probably necessary: (1) per-head or per-layer decision-making, (2) span-level anchors
+maintaining integral values, (3) human validation of step transitions, and (4) low overhead flush kernels.
+Studies should always include a matched budget per-head random baseline.
+
+%=====================================================================
+\section{Conclusion}
+%=====================================================================
+
+The impact of heuristic reasoning step structure on KV-cache eviction efficiency was verified in a small
+reasoning model using AnchorDecay, which maintains recent steps intact and compresses older steps to
+value-norm anchors. For GSM8K, AnchorDecay lagged behind per-head random eviction by 9.83 points; for
+Stated-Once, they were equivalent, whereas AnchorDecay evicted 36--47$\times$ slower and made errors toward
+wrong completion on GSM8K and non-termination on Stated-Once.
+
+\textbf{Limitations and Future Scope.} The current paper only examines a single 1.5B model under one strict budget per
+task, rather than less strict budgets in which scored techniques achieve performance near FullKV. Stated-Once is
+synthetic, there are no gold step boundaries, the random baseline techniques use double the number of eviction
+seeds (problem bootstrapping is used to address this issue), the baselines are re-coded in Python, three flushes
+use the safety net mechanism, mechanism explanations are not ablated, and there are no compacted MATH-500 or
+passkey evaluations. In future work, techniques that apply structured masks to heads or layers, anchor selection
+based on spans or attention, manually annotated gold step boundaries, and low-overhead flush kernels shall be explored.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

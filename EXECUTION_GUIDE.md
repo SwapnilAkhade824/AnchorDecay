@@ -13,7 +13,7 @@ This guide reproduces every result, figure and demo in the project. Part A needs
 
 ### Step 2. Get the code
 ```powershell
-git clone <REPO_URL> AnchorDecay
+git clone https://github.com/SwapnilAkhade824/AnchorDecay.git
 cd AnchorDecay
 ```
 (Or unzip the project folder from the Google Drive / Classroom submission and `cd` into it.)

@@ -7,8 +7,19 @@ Thumbs.db
 venv/
 *.egg-info/
 
-# Local Classroom / Drive staging folder (uploaded separately, not versioned)
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+
+# Local Moodle / Drive staging folder and generated submission archives
 submission/
+*.zip
 
 # 93 MB consolidated duplicate of results/*.jsonl — not used by any script; kept on Google Drive
 data/kv-eviction/artifacts/compact_benchmark_records.jsonl

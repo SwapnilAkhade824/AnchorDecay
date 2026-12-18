@@ -1,13 +1,19 @@
-# AnchorDecay — Datasets, Archive and Submission Links
+# AnchorDecay — Datasets, Archive and Submission Links (Group 27)
 
-## Submission links *(fill in before the exam)*
+**Group 27 Members:** Singh Vivek Sunilkumar (`202401110015`) · Swapnil Santosh Akhade (`202401110002`) · Mansi Harish Somani (`202401110005`)
+**Project Guide:** Mrs. Anita Shingade — MIT Academy of Engineering, Pune
+
+## Submission links
 
 | Item | Link |
 |---|---|
-| Public GitHub repository | `<GITHUB_REPO_URL>` |
+| Public GitHub repository | https://github.com/SwapnilAkhade824/AnchorDecay |
+| Live Deployment (GitHub Pages portal) | https://swapnilakhade824.github.io/AnchorDecay/ |
+| Live Results Dashboard | https://swapnilakhade824.github.io/AnchorDecay/outputs/exam_dashboard.html |
+| Live KV-Cache Visualizer | https://swapnilakhade824.github.io/AnchorDecay/outputs/anchordecay_visualizer.html |
+| Final Research Paper (PDF) | https://swapnilakhade824.github.io/AnchorDecay/paper/main.pdf |
+| Presentation Slides (PDF) | https://swapnilakhade824.github.io/AnchorDecay/presentation/KV-Cache-Eviction-Presentation.pdf |
 | Google Slides presentation | https://docs.google.com/presentation/d/1uw7CUiwIcr9n1AVGeneH2oew15K6tKInkqtQFPcnW7o/edit |
-| Google Drive folder (`Group_XX_AnchorDecay`) | `<DRIVE_FOLDER_URL>` |
-| Deployment (GitHub Pages, optional) | `<PAGES_URL>/outputs/exam_dashboard.html` |
 
 ## Public benchmark datasets
 
